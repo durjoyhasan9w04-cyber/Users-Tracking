@@ -1,3 +1,4 @@
+import 'dart:ui' show FontFeature;
 import 'package:flutter/material.dart';
 import '../data/cash_manager_repository.dart';
 
@@ -43,8 +44,8 @@ class _CashManagerPageState extends State<CashManagerPage> {
     if (result == true) _reload();
   }
 
-  Future<void> _addTransaction() async {
-    final result = await showDialog<bool>(context: context, builder: (_) => const _CashEntryDialog());
+  Future<void> _addTransaction(String initialType) async {
+    final result = await showDialog<bool>(context: context, builder: (_) => _CashEntryDialog(initialType: initialType));
     if (result == true) _reload();
   }
 
@@ -120,9 +121,9 @@ class _CashManagerPageState extends State<CashManagerPage> {
                 ),
                 const SizedBox(height: 16),
                 Row(children: [
-                  Expanded(child: _ActionButton(icon: Icons.add_circle_outline, label: 'Add money', color: accent, onTap: _addTransaction)),
+                  Expanded(child: _ActionButton(icon: Icons.add_circle_outline, label: 'Add money', color: accent, onTap: () => _addTransaction('income'))),
                   const SizedBox(width: 10),
-                  Expanded(child: _ActionButton(icon: Icons.remove_circle_outline, label: 'Expense / payout', color: const Color(0xFFFF8A72), onTap: _addTransaction)),
+                  Expanded(child: _ActionButton(icon: Icons.remove_circle_outline, label: 'Expense / payout', color: const Color(0xFFFF8A72), onTap: () => _addTransaction('expense'))),
                 ]),
                 const SizedBox(height: 10),
                 Row(children: [
@@ -344,7 +345,8 @@ class _AccountDialogState extends State<_AccountDialog> {
 }
 
 class _CashEntryDialog extends StatefulWidget {
-  const _CashEntryDialog();
+  const _CashEntryDialog({required this.initialType});
+  final String initialType;
   @override
   State<_CashEntryDialog> createState() => _CashEntryDialogState();
 }
@@ -353,7 +355,7 @@ class _CashEntryDialogState extends State<_CashEntryDialog> {
   final _amount = TextEditingController();
   final _note = TextEditingController();
   final _reference = TextEditingController();
-  String _type = 'income';
+  late String _type = widget.initialType;
   String _scope = 'business';
   int? _accountId;
   int? _userId;
