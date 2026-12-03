@@ -355,7 +355,7 @@ class _CashEntryDialogState extends State<_CashEntryDialog> {
   final _amount = TextEditingController();
   final _note = TextEditingController();
   final _reference = TextEditingController();
-  late String _type = widget.initialType;
+  late String _type;
   String _scope = 'business';
   int? _accountId;
   int? _userId;
@@ -366,6 +366,7 @@ class _CashEntryDialogState extends State<_CashEntryDialog> {
   @override
   void initState() {
     super.initState();
+    _type = widget.initialType;
     CashManagerRepository.instance.getAccounts().then((v) {
       if (mounted) setState(() { _accounts = v; _accountId ??= v.isEmpty ? null : (v.first['id'] as num).toInt(); });
     });
