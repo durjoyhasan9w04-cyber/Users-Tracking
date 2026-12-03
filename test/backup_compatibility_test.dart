@@ -26,6 +26,8 @@ void main() {
       expect(requiredBackupTablesForVersion(16), containsAll({'tasks', 'task_completions'}));
       expect(requiredBackupTablesForVersion(16), isNot(contains('damarage_sheets')));
       expect(requiredBackupTablesForVersion(17), contains('damarage_sheets'));
+      expect(requiredBackupTablesForVersion(17), isNot(contains('cash_accounts')));
+      expect(requiredBackupTablesForVersion(18), containsAll({'cash_accounts','cash_categories','cash_transactions','cash_reconciliations'}));
     });
 
     test('latest schema keeps the complete table set', () {
@@ -36,13 +38,14 @@ void main() {
           'contact_history', 'potential_contact_history', 'customer_issues', 'audit_log',
           'sports_interests', 'matches', 'user_level_settings', 'contact_reminders',
           'tasks', 'task_completions', 'damarage_sheets',
+          'cash_accounts', 'cash_categories', 'cash_transactions', 'cash_reconciliations',
         }),
       );
     });
 
     test('rejects unsupported database versions', () {
       expect(() => requiredBackupTablesForVersion(0), throwsArgumentError);
-      expect(() => requiredBackupTablesForVersion(18), throwsArgumentError);
+      expect(() => requiredBackupTablesForVersion(19), throwsArgumentError);
     });
   });
 }
