@@ -50,3 +50,12 @@ The GitHub Actions workflow builds a release APK and uploads it as an artifact.
 5. Keep the passphrase separately. Google cannot recover it; losing it means the encrypted backup cannot be restored.
 
 Google Drive backup is manual and optional. Existing local backups remain available. Before restoring, the app validates both SQLite files and keeps rollback copies while applying the restore. OAuth configuration is required before the Drive connection can be used.
+
+
+## Cash Manager
+
+- Multiple physical cash, bank and mobile-wallet accounts.
+- Business and personal income and expense tracking in Bangladeshi Taka.
+- UserHub user withdrawals linked to the existing user profile without changing DP or bonus records.
+- Atomic account transfers, insufficient-balance protection, transaction reversals and account reconciliation.
+- Integer-paisa storage and inclusion in the versioned main SQLite database, local backups and encrypted Drive backups.
