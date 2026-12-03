@@ -1,4 +1,4 @@
-import 'dart:ui' show FontFeature;
+// ignore_for_file: deprecated_member_use
 import 'package:flutter/material.dart';
 import '../data/cash_manager_repository.dart';
 
@@ -378,10 +378,12 @@ class _CashEntryDialogState extends State<_CashEntryDialog> {
   Future<void> _selectUser() async {
     final user = await showDialog<Map<String, Object?>>(
       context: context, builder: (_) => const _UserPickerDialog());
-    if (user != null) setState(() {
-      _userId = (user['id'] as num).toInt();
-      _userLabel = '${user['name']} · ${user['phone']}';
-    });
+    if (user != null) {
+      setState(() {
+        _userId = (user['id'] as num).toInt();
+        _userLabel = '${user['name']} · ${user['phone']}';
+      });
+    }
   }
 
   Future<void> _save() async {
