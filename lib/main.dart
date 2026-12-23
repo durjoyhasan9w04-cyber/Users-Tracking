@@ -1614,6 +1614,8 @@ class _PotentialUsersPageState extends State<PotentialUsersPage> {
   final search = TextEditingController();
   late final Timer _relativeClock;
   late Future<List<Map<String, Object?>>> future;
+  String statusFilter = 'All';
+  static const statusOptions = ['Not Contacted', 'Contacted', 'Interested', 'Follow-up Required', 'Registered / Waiting for First DP', 'First DP Completed – Awaiting Manual Conversion', 'Not Interested', 'Do Not Contact'];
   @override
   void initState() {
     super.initState();
@@ -1661,7 +1663,28 @@ class _PotentialUsersPageState extends State<PotentialUsersPage> {
     );
   }
 
+  Future<void> markFirstDp(Map<String, Object?> row) async {
+    final confirmed = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
+      title: const Text('Confirm first DP'),
+      content: Text('Confirm that ${row['name']} has completed their first DP? This makes the profile eligible for manual conversion; it does not automatically create a regular user.'),
+      actions: [TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')), FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Confirm first DP'))],
+    ));
+    if (confirmed != true) return;
+    await AppDatabase.instance.markPotentialUserFirstDp(row['id'] as int, completed: true);
+    if (mounted) load();
+  }
+
   Future<void> convert(Map<String, Object?> row) async {
+    if ((row['first_dp_completed'] as int? ?? 0) != 1) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Mark the first DP as completed before converting this user.')));
+      return;
+    }
+    final confirmed = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
+      title: const Text('Convert to regular user?'),
+      content: Text('Move ${row['name']} into Regular Users? Their original acquisition source will remain in New User Center history.'),
+      actions: [TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')), FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Convert manually'))],
+    ));
+    if (confirmed != true) return;
     try {
       await AppDatabase.instance.convertPotentialUser(row['id'] as int);
       if (!mounted) return;
@@ -1676,24 +1699,39 @@ class _PotentialUsersPageState extends State<PotentialUsersPage> {
   Widget build(BuildContext context) => Scaffold(
     backgroundColor: bg,
     body: SafeArea(child: Column(children: [
+    Padding(padding: const EdgeInsets.fromLTRB(18, 12, 18, 4), child: Align(alignment: Alignment.centerLeft, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      const Text('New User Center', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: Color(0xFF18202B))),
+      const SizedBox(height: 3),
+      const Text('Track where every new user came from and follow them until their first DP.', style: TextStyle(color: muted, fontSize: 12)),
+    ]))),
     Padding(padding: const EdgeInsets.fromLTRB(18, 10, 18, 10), child: Row(children: [
-      Expanded(child: TextField(controller: search, decoration: const InputDecoration(hintText: 'Search prospects', prefixIcon: Icon(Icons.search)))),
+      Expanded(child: TextField(controller: search, decoration: const InputDecoration(hintText: 'Search new users', prefixIcon: Icon(Icons.search)))),
       const SizedBox(width: 10),
       FilledButton.icon(onPressed: add, icon: const Icon(Icons.add), label: const Text('Add')),
     ])),
+    SizedBox(height: 46, child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 18), children: ['All', ...statusOptions].map((value) => Padding(padding: const EdgeInsets.only(right: 7), child: ChoiceChip(label: Text(value), selected: statusFilter == value, onSelected: (_) => setState(() => statusFilter = value))).toList())),
     Expanded(child: FutureBuilder<List<Map<String, Object?>>>(
       future: future,
       builder: (context, snap) {
         if (snap.connectionState == ConnectionState.waiting) return const Center(child: CircularProgressIndicator());
         if (snap.hasError) return const EmptyState(title: 'Could not load prospects', subtitle: 'Please close and reopen this page.');
-        final rows = snap.data ?? [];
-        if (rows.isEmpty) return EmptyState(title: search.text.isEmpty ? 'No potential users yet' : 'No matching prospects', subtitle: 'Keep prospect details separate until they choose to register.', action: add);
+        final allRows = snap.data ?? [];
+        final rows = statusFilter == 'All' ? allRows : allRows.where((row) => row['status'] == statusFilter).toList();
+        final waiting = allRows.where((row) => (row['first_dp_completed'] as int? ?? 0) == 0).length;
+        final ready = allRows.length - waiting;
+        if (rows.isEmpty) return EmptyState(title: search.text.isEmpty ? 'No new users yet' : 'No matching new users', subtitle: 'Add a new user and record the source they came from.', action: add);
         return ListView.separated(
-          padding: const EdgeInsets.fromLTRB(18, 4, 18, 30),
-          itemCount: rows.length,
+          padding: const EdgeInsets.fromLTRB(18, 8, 18, 30),
+          itemCount: rows.length + 1,
           separatorBuilder: (_, __) => const SizedBox(height: 9),
           itemBuilder: (context, i) {
-            final row = rows[i];
+            if (i == 0) return Padding(padding: const EdgeInsets.only(bottom: 10), child: Row(children: [
+              Expanded(child: _DesignMetricCard(label: 'Waiting for first DP', value: '$waiting', foot: 'Still new users', icon: Icons.person_add_alt_1, tint: const Color(0xFFFFF1DA), iconColor: const Color(0xFFB77A13))),
+              const SizedBox(width: 10),
+              Expanded(child: _DesignMetricCard(label: 'Ready to convert', value: '$ready', foot: 'Manual confirmation needed', icon: Icons.verified_outlined, tint: const Color(0xFFE8F7EF), iconColor: const Color(0xFF238653))),
+            ]));
+            final row = rows[i - 1];
+            final firstDp = (row['first_dp_completed'] as int? ?? 0) == 1;
             return Card(child: Padding(padding: const EdgeInsets.all(12), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Row(children: [
                 Expanded(child: Text(row['name'] as String, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16))),
@@ -1701,13 +1739,15 @@ class _PotentialUsersPageState extends State<PotentialUsersPage> {
                   onSelected: (v) async {
                     if (v == 'edit') await edit(row);
                     if (v == 'convert') await convert(row);
+                    if (v == 'first_dp') await markFirstDp(row);
                     if (v == 'interested') { await AppDatabase.instance.updatePotentialStatus(row['id'] as int, 'Interested'); load(); }
                     if (v == 'not_interested') { await AppDatabase.instance.updatePotentialStatus(row['id'] as int, 'Not Interested'); load(); }
                     if (v == 'do_not_contact') { await AppDatabase.instance.updatePotentialStatus(row['id'] as int, 'Do Not Contact'); load(); }
                   },
                   itemBuilder: (_) => const [
-                    PopupMenuItem(value: 'edit', child: Text('Edit prospect')),
-                    PopupMenuItem(value: 'convert', child: Text('Convert to registered user')),
+                    PopupMenuItem(value: 'edit', child: Text('Edit new user')),
+                    if (!firstDp) PopupMenuItem(value: 'first_dp', child: Text('Mark first DP completed')),
+                    if (firstDp) PopupMenuItem(value: 'convert', child: Text('Convert to regular user')),
                     PopupMenuItem(value: 'interested', child: Text('Mark interested')),
                     PopupMenuItem(value: 'not_interested', child: Text('Not interested')),
                     PopupMenuItem(value: 'do_not_contact', child: Text('Do not contact')),
@@ -1739,6 +1779,8 @@ class _PotentialUsersPageState extends State<PotentialUsersPage> {
                 if ((row['language'] as String).isNotEmpty) Chip(label: Text(row['language'] as String), visualDensity: VisualDensity.compact),
                 if ((row['sports'] as String).isNotEmpty) Chip(label: Text(row['sports'] as String), visualDensity: VisualDensity.compact),
               ]),
+              Text('Source: ${(row['source'] as String? ?? '').trim().isEmpty ? 'Not specified' : row['source']}', style: const TextStyle(color: Color(0xFF238653), fontSize: 12, fontWeight: FontWeight.w700)),
+              if (firstDp) const Text('First DP completed · Awaiting your manual conversion', style: TextStyle(color: Color(0xFF238653), fontSize: 11, fontWeight: FontWeight.w700)),
               if ((row['notes'] as String).isNotEmpty) Text(row['notes'] as String, style: const TextStyle(color: muted)),
               if ((row['contact_permission'] as int) == 0) const Text('Contact permission not recorded', style: TextStyle(color: Color(0xFFFFC36B), fontSize: 11)),
               const SizedBox(height: 10),
@@ -1955,7 +1997,7 @@ class _PotentialUserDialogState extends State<PotentialUserDialog> {
   final language = TextEditingController();
   final sports = TextEditingController();
   final notes = TextEditingController();
-  String status = 'New Lead';
+  String status = 'Not Contacted';
   DateTime? followUpDate;
   bool permission = false;
   bool saving = false;
@@ -1970,7 +2012,7 @@ class _PotentialUserDialogState extends State<PotentialUserDialog> {
       language.text = row['language'] as String? ?? '';
       sports.text = row['sports'] as String? ?? '';
       notes.text = row['notes'] as String? ?? '';
-      status = row['status'] as String? ?? 'New Lead';
+      status = row['status'] as String? ?? 'Not Contacted';
       final date = row['follow_up_date'] as String?;
       followUpDate = date == null ? null : DateTime.tryParse(date);
       permission = (row['contact_permission'] as int? ?? 0) == 1;
@@ -2010,13 +2052,15 @@ class _PotentialUserDialogState extends State<PotentialUserDialog> {
   }
   @override
   Widget build(BuildContext context) => AlertDialog(
-    title: Text(widget.existing == null ? 'Add potential user' : 'Edit potential user'),
+    title: Text(widget.existing == null ? 'Add new user' : 'Edit new user'),
     content: SizedBox(width: 420, child: Form(key: form, child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
       TextFormField(controller: name, decoration: const InputDecoration(labelText: 'Name'), validator: (v) => v == null || v.trim().isEmpty ? 'Enter a name' : null),
       const SizedBox(height: 10),
       TextFormField(controller: phone, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: 'Phone number'), validator: (v) => v == null || v.trim().length < 5 ? 'Enter a valid phone number' : null),
       const SizedBox(height: 10),
-      TextField(controller: source, decoration: const InputDecoration(labelText: 'Contact source (optional)')),
+      TextField(controller: source, decoration: const InputDecoration(labelText: 'Acquisition source (e.g. Facebook, Likee)')),
+      const SizedBox(height: 5),
+      Wrap(spacing: 6, runSpacing: 4, children: ['Facebook', 'Facebook Boost', 'Instagram', 'Instagram Ads', 'Likee', 'Referral', 'Other'].map((value) => ActionChip(label: Text(value), onPressed: () => setState(() => source.text = value))).toList()),
       const SizedBox(height: 10),
       TextField(controller: language, decoration: const InputDecoration(labelText: 'Preferred language (optional)')),
       const SizedBox(height: 10),
@@ -2024,9 +2068,9 @@ class _PotentialUserDialogState extends State<PotentialUserDialog> {
       const SizedBox(height: 10),
       AppDropdownField<String>(
         initialValue: status,
-        decoration: const InputDecoration(labelText: 'Interest status'),
-        items: const ['New Lead', 'Interested', 'Considering', 'Not Interested', 'Do Not Contact'].map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(),
-        onChanged: (v) => setState(() => status = v ?? 'New Lead'),
+        decoration: const InputDecoration(labelText: 'New-user subcategory'),
+        items: const ['Not Contacted', 'Contacted', 'Interested', 'Follow-up Required', 'Registered / Waiting for First DP', 'First DP Completed – Awaiting Manual Conversion', 'Not Interested', 'Do Not Contact'].map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(),
+        onChanged: (v) => setState(() => status = v ?? 'Not Contacted'),
       ),
       const SizedBox(height: 10),
       OutlinedButton.icon(
@@ -2053,7 +2097,7 @@ class _PotentialUserDialogState extends State<PotentialUserDialog> {
     ])))),
     actions: [
       TextButton(onPressed: saving ? null : () => Navigator.pop(context, false), child: const Text('Cancel')),
-      FilledButton(onPressed: saving ? null : save, child: saving ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : Text(widget.existing == null ? 'Save prospect' : 'Save changes')),
+      FilledButton(onPressed: saving ? null : save, child: saving ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : Text(widget.existing == null ? 'Save new user' : 'Save changes')),
     ],
   );
 }
@@ -2871,8 +2915,8 @@ class MoreHubPage extends StatelessWidget {
       const SizedBox(height: 10),
       _MoreTile(
         icon: Icons.person_search_outlined,
-        title: 'Potential users',
-        subtitle: 'Prospects, interest status and conversion',
+        title: 'New User Center',
+        subtitle: 'Track acquisition sources, follow-ups and first-DP conversion',
         onTap: () => open(context, const PotentialUsersPage()),
       ),
       const SizedBox(height: 10),
