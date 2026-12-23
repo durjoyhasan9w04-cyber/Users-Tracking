@@ -1745,7 +1745,8 @@ class _PotentialUsersPageState extends State<PotentialUsersPage> {
           itemCount: rows.length + 1,
           separatorBuilder: (_, __) => const SizedBox(height: 9),
           itemBuilder: (context, i) {
-            if (i == 0) return Padding(padding: const EdgeInsets.only(bottom: 10), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            if (i == 0) {
+              return Padding(padding: const EdgeInsets.only(bottom: 10), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Row(children: [
                 Expanded(child: _DesignMetricCard(label: 'Waiting for first DP', value: '$waiting', foot: 'Still new users', icon: Icons.person_add_alt_1, tint: const Color(0xFFFFF1DA), iconColor: const Color(0xFFB77A13))),
                 const SizedBox(width: 10),
@@ -1758,6 +1759,7 @@ class _PotentialUsersPageState extends State<PotentialUsersPage> {
                 Wrap(spacing: 6, runSpacing: 4, children: sourceCounts.entries.map((entry) => Chip(label: Text('${entry.key} · ${entry.value}'), visualDensity: VisualDensity.compact)).toList()),
               ],
             ]));
+            }
             final row = rows[i - 1];
             final firstDp = (row['first_dp_completed'] as int? ?? 0) == 1;
             return Card(child: Padding(padding: const EdgeInsets.all(12), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
