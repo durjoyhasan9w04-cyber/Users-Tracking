@@ -42,7 +42,10 @@ void main() {
 
     test('rejects unsupported database versions', () {
       expect(() => requiredBackupTablesForVersion(0), throwsArgumentError);
-      expect(() => requiredBackupTablesForVersion(18), throwsArgumentError);
+      expect(
+        () => requiredBackupTablesForVersion(supportedUserHubDatabaseVersion + 1),
+        throwsArgumentError,
+      );
     });
   });
 }
