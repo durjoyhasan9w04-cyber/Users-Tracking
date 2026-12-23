@@ -45,7 +45,7 @@ void main() {
 
     test('rejects unsupported database versions', () {
       expect(() => requiredBackupTablesForVersion(0), throwsArgumentError);
-      expect(() => requiredBackupTablesForVersion(19), throwsArgumentError);
+      expect(() => requiredBackupTablesForVersion(20), throwsArgumentError);
     });
   });
 }
