@@ -32,6 +32,7 @@ import 'pages/insights_page.dart';
 import 'pages/global_search_page.dart';
 import 'pages/dashboard_layout_page.dart';
 import 'pages/google_drive_backup_page.dart';
+import 'pages/cash_manager_page.dart';
 import 'services/report_row_filter.dart';
 
 
@@ -2844,6 +2845,13 @@ class MoreHubPage extends StatelessWidget {
           onOpenUser: (id) => open(context, UserProfilePage(userId: id, onChanged: () {})),
           onOpenReports: () => open(context, const ReportsPage()),
         )),
+      ),
+      const SizedBox(height: 10),
+      _MoreTile(
+        icon: Icons.account_balance_wallet_rounded,
+        title: 'Cash Manager',
+        subtitle: 'Track cash, bank and mobile wallets, income, expenses, transfers and user payouts',
+        onTap: () => open(context, const CashManagerPage()),
       ),
       const SizedBox(height: 10),
       _MoreTile(

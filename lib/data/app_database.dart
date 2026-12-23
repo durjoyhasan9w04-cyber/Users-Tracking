@@ -6,7 +6,7 @@ import 'package:sqflite/sqflite.dart';
 import 'dart:convert';
 import '../models/user_level_config.dart';
 
-const int supportedUserHubDatabaseVersion = 17;
+const int supportedUserHubDatabaseVersion = 18;
 
 Set<String> requiredBackupTablesForVersion(int version) {
   if (version < 1 || version > supportedUserHubDatabaseVersion) {
@@ -28,6 +28,10 @@ Set<String> requiredBackupTablesForVersion(int version) {
     if (version >= 16) 'tasks',
     if (version >= 16) 'task_completions',
     if (version >= 17) 'damarage_sheets',
+    if (version >= 18) 'cash_accounts',
+    if (version >= 18) 'cash_categories',
+    if (version >= 18) 'cash_transactions',
+    if (version >= 18) 'cash_reconciliations',
   };
 }
 
@@ -86,6 +90,7 @@ class AppDatabase {
         await _createUserLevelSettings(db);
         await _createTasks(db);
         await _createDamarageSheets(db);
+        await _createCashManagerTables(db);
       },
       onUpgrade: (db, oldVersion, newVersion) async {
         if (oldVersion < 2) await _createDpEntries(db);
@@ -107,6 +112,7 @@ class AppDatabase {
         if (oldVersion < 15) await _createPotentialContactHistory(db);
         if (oldVersion < 16) await _createTasks(db);
         if (oldVersion < 17) await _createDamarageSheets(db);
+        if (oldVersion < 18) await _createCashManagerTables(db);
       },
       onOpen: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
@@ -120,11 +126,105 @@ class AppDatabase {
         await db.execute('CREATE INDEX IF NOT EXISTS idx_reminder_created_at ON contact_reminders(created_at)');
         await db.execute('CREATE INDEX IF NOT EXISTS idx_issue_updated_at ON customer_issues(updated_at)');
         await db.execute('CREATE INDEX IF NOT EXISTS idx_task_completion_created_at ON task_completions(completed_at)');
+        await db.execute('CREATE INDEX IF NOT EXISTS idx_cash_tx_account_date ON cash_transactions(account_id, transaction_date DESC)');
+        await db.execute('CREATE INDEX IF NOT EXISTS idx_cash_tx_user_date ON cash_transactions(user_id, transaction_date DESC)');
+        await db.execute('CREATE INDEX IF NOT EXISTS idx_cash_tx_scope_date ON cash_transactions(financial_scope, transaction_date DESC)');
       },
     );
     return _db!;
   }
 
+
+  Future<void> _createCashManagerTables(DatabaseExecutor db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS cash_accounts (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        account_type TEXT NOT NULL CHECK(account_type IN ('cash','bank','mobile_wallet','other')),
+        opening_balance_paisa INTEGER NOT NULL DEFAULT 0 CHECK(opening_balance_paisa >= 0),
+        currency TEXT NOT NULL DEFAULT 'BDT',
+        account_reference TEXT NOT NULL DEFAULT '',
+        description TEXT NOT NULL DEFAULT '',
+        is_active INTEGER NOT NULL DEFAULT 1 CHECK(is_active IN (0,1)),
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS cash_categories (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        transaction_type TEXT NOT NULL CHECK(transaction_type IN ('income','expense','user_withdrawal')),
+        financial_scope TEXT NOT NULL CHECK(financial_scope IN ('business','personal')),
+        is_active INTEGER NOT NULL DEFAULT 1 CHECK(is_active IN (0,1)),
+        UNIQUE(name, transaction_type, financial_scope)
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS cash_transactions (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        transaction_code TEXT NOT NULL UNIQUE,
+        account_id INTEGER NOT NULL,
+        transaction_type TEXT NOT NULL CHECK(transaction_type IN ('income','expense','user_withdrawal','transfer_in','transfer_out','adjustment_in','adjustment_out','reversal_in','reversal_out')),
+        financial_scope TEXT NOT NULL CHECK(financial_scope IN ('business','personal','internal')),
+        amount_paisa INTEGER NOT NULL CHECK(amount_paisa > 0),
+        category_id INTEGER,
+        user_id INTEGER,
+        transfer_group_id TEXT,
+        note TEXT NOT NULL DEFAULT '',
+        reference TEXT NOT NULL DEFAULT '',
+        transaction_date TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'posted' CHECK(status IN ('posted','reversed')),
+        reversal_of_id INTEGER,
+        idempotency_key TEXT UNIQUE,
+        FOREIGN KEY(account_id) REFERENCES cash_accounts(id) ON DELETE RESTRICT,
+        FOREIGN KEY(category_id) REFERENCES cash_categories(id) ON DELETE RESTRICT,
+        FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE RESTRICT,
+        FOREIGN KEY(reversal_of_id) REFERENCES cash_transactions(id) ON DELETE RESTRICT
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS cash_reconciliations (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        account_id INTEGER NOT NULL,
+        expected_balance_paisa INTEGER NOT NULL,
+        counted_balance_paisa INTEGER NOT NULL CHECK(counted_balance_paisa >= 0),
+        difference_paisa INTEGER NOT NULL,
+        reason TEXT NOT NULL,
+        transaction_id INTEGER,
+        created_at TEXT NOT NULL,
+        FOREIGN KEY(account_id) REFERENCES cash_accounts(id) ON DELETE RESTRICT,
+        FOREIGN KEY(transaction_id) REFERENCES cash_transactions(id) ON DELETE RESTRICT
+      )
+    ''');
+    const defaults = <Map<String, String>>[
+      {'name':'Business income','type':'income','scope':'business'},
+      {'name':'Office collection','type':'income','scope':'business'},
+      {'name':'Other business income','type':'income','scope':'business'},
+      {'name':'Personal money added','type':'income','scope':'personal'},
+      {'name':'Salary / personal income','type':'income','scope':'personal'},
+      {'name':'Other personal income','type':'income','scope':'personal'},
+      {'name':'Office expenses','type':'expense','scope':'business'},
+      {'name':'Supplies','type':'expense','scope':'business'},
+      {'name':'Other business expense','type':'expense','scope':'business'},
+      {'name':'Food','type':'expense','scope':'personal'},
+      {'name':'Transport','type':'expense','scope':'personal'},
+      {'name':'Shopping','type':'expense','scope':'personal'},
+      {'name':'Bills','type':'expense','scope':'personal'},
+      {'name':'Family','type':'expense','scope':'personal'},
+      {'name':'Other personal expense','type':'expense','scope':'personal'},
+    ];
+    for (final item in defaults) {
+      await db.insert('cash_categories', {
+        'name': item['name'], 'transaction_type': item['type'],
+        'financial_scope': item['scope'],
+      }, conflictAlgorithm: ConflictAlgorithm.ignore);
+    }
+    await db.execute('CREATE INDEX IF NOT EXISTS idx_cash_tx_account_date ON cash_transactions(account_id, transaction_date DESC)');
+    await db.execute('CREATE INDEX IF NOT EXISTS idx_cash_tx_user_date ON cash_transactions(user_id, transaction_date DESC)');
+    await db.execute('CREATE INDEX IF NOT EXISTS idx_cash_tx_scope_date ON cash_transactions(financial_scope, transaction_date DESC)');
+  }
 
   Future<void> _createDamarageSheets(DatabaseExecutor db) async {
     await db.execute('''
