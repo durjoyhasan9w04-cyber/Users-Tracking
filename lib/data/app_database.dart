@@ -6,7 +6,7 @@ import 'package:sqflite/sqflite.dart';
 import 'dart:convert';
 import '../models/user_level_config.dart';
 
-const int supportedUserHubDatabaseVersion = 17;
+const int supportedUserHubDatabaseVersion = 18;
 
 Set<String> requiredBackupTablesForVersion(int version) {
   if (version < 1 || version > supportedUserHubDatabaseVersion) {
@@ -107,6 +107,12 @@ class AppDatabase {
         if (oldVersion < 15) await _createPotentialContactHistory(db);
         if (oldVersion < 16) await _createTasks(db);
         if (oldVersion < 17) await _createDamarageSheets(db);
+        if (oldVersion < 18) {
+          await db.execute("ALTER TABLE potential_users ADD COLUMN first_dp_completed INTEGER NOT NULL DEFAULT 0");
+          await db.execute("ALTER TABLE potential_users ADD COLUMN first_dp_at TEXT");
+          await db.execute("UPDATE potential_users SET status = 'Not Contacted' WHERE status = 'New Lead'");
+          await db.execute("UPDATE potential_users SET status = 'Follow-up Required' WHERE status = 'Considering'");
+        }
       },
       onOpen: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
@@ -356,6 +362,8 @@ class AppDatabase {
         status TEXT NOT NULL DEFAULT 'New Lead',
         follow_up_date TEXT,
         contact_permission INTEGER NOT NULL DEFAULT 0,
+        first_dp_completed INTEGER NOT NULL DEFAULT 0,
+        first_dp_at TEXT,
         created_at TEXT NOT NULL
       )
     ''');
@@ -711,7 +719,7 @@ class AppDatabase {
   Future<int> addPotentialUser({
     required String name, required String phone, String source = '',
     String language = '', String sports = '', String notes = '',
-    String status = 'New Lead', DateTime? followUpDate, bool contactPermission = false,
+    String status = 'Not Contacted', DateTime? followUpDate, bool contactPermission = false,
   }) async {
     final db = await database;
     final cleanPhone = phone.trim();
@@ -727,6 +735,8 @@ class AppDatabase {
         'status': status,
         'follow_up_date': followUpDate?.toIso8601String().substring(0, 10),
         'contact_permission': contactPermission ? 1 : 0,
+        'first_dp_completed': 0,
+        'first_dp_at': null,
         'created_at': DateTime.now().toIso8601String(),
       });
     });
@@ -761,12 +771,25 @@ class AppDatabase {
     return db.update('potential_users', {'status': status}, where: 'id = ?', whereArgs: [id]);
   }
 
+  Future<int> markPotentialUserFirstDp(int id, {required bool completed}) async {
+    final db = await database;
+    final now = DateTime.now().toIso8601String();
+    return db.update('potential_users', {
+      'first_dp_completed': completed ? 1 : 0,
+      'first_dp_at': completed ? now : null,
+      'status': completed ? 'First DP Completed – Awaiting Manual Conversion' : 'Registered / Waiting for First DP',
+    }, where: 'id = ? AND status != ?', whereArgs: [id, 'Registered']);
+  }
+
   Future<int> convertPotentialUser(int id) async {
     final db = await database;
     return db.transaction((txn) async {
       final rows = await txn.query('potential_users', where: 'id = ?', whereArgs: [id], limit: 1);
       if (rows.isEmpty) throw StateError('Potential user not found');
       final prospect = rows.first;
+      if ((prospect['first_dp_completed'] as int? ?? 0) != 1) {
+        throw StateError('First DP must be marked complete before manual conversion');
+      }
       final existing = await txn.query('users', columns: ['id'], where: 'phone = ?', whereArgs: [prospect['phone']], limit: 1);
       if (existing.isNotEmpty) throw StateError('This phone number is already registered');
       await txn.insert('users', {
