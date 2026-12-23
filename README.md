@@ -41,6 +41,13 @@ The GitHub Actions workflow builds a release APK and uploads it as an artifact.
 - Reports support a custom date range and a transaction preview filter by type, user, phone, reason, and notes. Exports use the filtered preview.
 - SQLite activity indexes are created idempotently without increasing the main database schema version.
 
+## New User Center
+
+- Tracks new-user acquisition source (Facebook, Facebook Boost, Instagram, Instagram Ads, Likee, referral or a custom source) and contact subcategory.
+- Existing prospect records are retained and migrated into the New User Center without losing their source or contact history.
+- A new user stays separate from Regular Users until the operator manually confirms their first DP and then manually converts the profile.
+- The database blocks conversion before first-DP confirmation; conversion preserves the original acquisition record.
+
 ## Optional encrypted Google Drive backup
 
 1. In Google Cloud Console, create a project and enable the Google Drive API.
