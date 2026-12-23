@@ -1709,7 +1709,21 @@ class _PotentialUsersPageState extends State<PotentialUsersPage> {
       const SizedBox(width: 10),
       FilledButton.icon(onPressed: add, icon: const Icon(Icons.add), label: const Text('Add')),
     ])),
-    SizedBox(height: 46, child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 18), children: ['All', ...statusOptions].map((value) => Padding(padding: const EdgeInsets.only(right: 7), child: ChoiceChip(label: Text(value), selected: statusFilter == value, onSelected: (_) => setState(() => statusFilter = value))).toList())),
+    SizedBox(
+      height: 46,
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 18),
+        children: ['All', ...statusOptions].map((value) => Padding(
+          padding: const EdgeInsets.only(right: 7),
+          child: ChoiceChip(
+            label: Text(value),
+            selected: statusFilter == value,
+            onSelected: (_) => setState(() => statusFilter = value),
+          ),
+        )).toList(),
+      ),
+    ),
     Expanded(child: FutureBuilder<List<Map<String, Object?>>>(
       future: future,
       builder: (context, snap) {
@@ -1758,13 +1772,13 @@ class _PotentialUsersPageState extends State<PotentialUsersPage> {
                     if (v == 'not_interested') { await AppDatabase.instance.updatePotentialStatus(row['id'] as int, 'Not Interested'); load(); }
                     if (v == 'do_not_contact') { await AppDatabase.instance.updatePotentialStatus(row['id'] as int, 'Do Not Contact'); load(); }
                   },
-                  itemBuilder: (_) => const [
-                    PopupMenuItem(value: 'edit', child: Text('Edit new user')),
-                    if (!firstDp) PopupMenuItem(value: 'first_dp', child: Text('Mark first DP completed')),
-                    if (firstDp) PopupMenuItem(value: 'convert', child: Text('Convert to regular user')),
-                    PopupMenuItem(value: 'interested', child: Text('Mark interested')),
-                    PopupMenuItem(value: 'not_interested', child: Text('Not interested')),
-                    PopupMenuItem(value: 'do_not_contact', child: Text('Do not contact')),
+                  itemBuilder: (_) => [
+                    const PopupMenuItem(value: 'edit', child: Text('Edit new user')),
+                    if (!firstDp) const PopupMenuItem(value: 'first_dp', child: Text('Mark first DP completed')),
+                    if (firstDp) const PopupMenuItem(value: 'convert', child: Text('Convert to regular user')),
+                    const PopupMenuItem(value: 'interested', child: Text('Mark interested')),
+                    const PopupMenuItem(value: 'not_interested', child: Text('Not interested')),
+                    const PopupMenuItem(value: 'do_not_contact', child: Text('Do not contact')),
                   ],
                 ),
               ]),
