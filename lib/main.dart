@@ -1689,7 +1689,7 @@ class _PotentialUsersPageState extends State<PotentialUsersPage> {
       await AppDatabase.instance.convertPotentialUser(row['id'] as int);
       if (!mounted) return;
       load();
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Prospect converted to a registered user.')));
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('New user converted to a regular user.')));
     } on Exception catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString().contains('already registered') ? 'This phone number is already registered.' : 'Could not convert this prospect.')));
@@ -1719,16 +1719,30 @@ class _PotentialUsersPageState extends State<PotentialUsersPage> {
         final rows = statusFilter == 'All' ? allRows : allRows.where((row) => row['status'] == statusFilter).toList();
         final waiting = allRows.where((row) => (row['first_dp_completed'] as int? ?? 0) == 0).length;
         final ready = allRows.length - waiting;
+        final sourceCounts = <String, int>{};
+        for (final row in allRows) {
+          final source = (row['source'] as String? ?? '').trim();
+          final key = source.isEmpty ? 'Not specified' : source;
+          sourceCounts[key] = (sourceCounts[key] ?? 0) + 1;
+        }
         if (rows.isEmpty) return EmptyState(title: search.text.isEmpty ? 'No new users yet' : 'No matching new users', subtitle: 'Add a new user and record the source they came from.', action: add);
         return ListView.separated(
           padding: const EdgeInsets.fromLTRB(18, 8, 18, 30),
           itemCount: rows.length + 1,
           separatorBuilder: (_, __) => const SizedBox(height: 9),
           itemBuilder: (context, i) {
-            if (i == 0) return Padding(padding: const EdgeInsets.only(bottom: 10), child: Row(children: [
-              Expanded(child: _DesignMetricCard(label: 'Waiting for first DP', value: '$waiting', foot: 'Still new users', icon: Icons.person_add_alt_1, tint: const Color(0xFFFFF1DA), iconColor: const Color(0xFFB77A13))),
-              const SizedBox(width: 10),
-              Expanded(child: _DesignMetricCard(label: 'Ready to convert', value: '$ready', foot: 'Manual confirmation needed', icon: Icons.verified_outlined, tint: const Color(0xFFE8F7EF), iconColor: const Color(0xFF238653))),
+            if (i == 0) return Padding(padding: const EdgeInsets.only(bottom: 10), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                Expanded(child: _DesignMetricCard(label: 'Waiting for first DP', value: '$waiting', foot: 'Still new users', icon: Icons.person_add_alt_1, tint: const Color(0xFFFFF1DA), iconColor: const Color(0xFFB77A13))),
+                const SizedBox(width: 10),
+                Expanded(child: _DesignMetricCard(label: 'Ready to convert', value: '$ready', foot: 'Manual confirmation needed', icon: Icons.verified_outlined, tint: const Color(0xFFE8F7EF), iconColor: const Color(0xFF238653))),
+              ]),
+              if (sourceCounts.isNotEmpty) ...[
+                const SizedBox(height: 9),
+                const Text('Acquisition sources', style: TextStyle(color: muted, fontSize: 12, fontWeight: FontWeight.w800)),
+                const SizedBox(height: 5),
+                Wrap(spacing: 6, runSpacing: 4, children: sourceCounts.entries.map((entry) => Chip(label: Text('${entry.key} · ${entry.value}'), visualDensity: VisualDensity.compact)).toList()),
+              ],
             ]));
             final row = rows[i - 1];
             final firstDp = (row['first_dp_completed'] as int? ?? 0) == 1;
