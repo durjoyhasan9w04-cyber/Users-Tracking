@@ -400,6 +400,33 @@ class DashboardPage extends StatelessWidget {
               Expanded(child: _DesignMetricCard(useGoogleFonts: useGoogleFonts, label: 'Contacted Today', value: '${contacts['contacted'] ?? 0}/$totalUsers', foot: '${contacts['not_contacted'] ?? 0} not contacted', icon: Icons.chat_bubble_outline_rounded, tint: const Color(0xFFE8F7EF), iconColor: const Color(0xFF238653), onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => ActivityCenterPage(initialFilter: 'Contact', initialRange: 'Today', onOpenUser: (id) => Navigator.of(context).push(MaterialPageRoute(builder: (_) => UserProfilePage(userId: id, onChanged: onChanged)))))))),
             ]),
           ]),
+          'new_users': Card(
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => const PotentialUsersPage()),
+              ),
+              child: const Padding(
+                padding: EdgeInsets.all(16),
+                child: Row(children: [
+                  CircleAvatar(
+                    backgroundColor: Color(0xFFE8F7EF),
+                    child: Icon(Icons.person_search_rounded, color: Color(0xFF238653)),
+                  ),
+                  SizedBox(width: 12),
+                  Expanded(child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('New User Center', style: TextStyle(fontWeight: FontWeight.w800, color: Color(0xFF18202B))),
+                      SizedBox(height: 3),
+                      Text('Add prospects, record contacts and follow first-DP progress', style: TextStyle(color: muted, fontSize: 11)),
+                    ],
+                  )),
+                  Icon(Icons.chevron_right_rounded, color: muted),
+                ]),
+              ),
+            ),
+          ),
           'sales': Column(children: [
             SalesChartCard(entries: dpRows, loading: snap.connectionState == ConnectionState.waiting),
           ]),
@@ -439,7 +466,7 @@ class DashboardPage extends StatelessWidget {
           future: SharedPreferences.getInstance(),
           builder: (context, preferenceSnap) {
             final prefs = preferenceSnap.data;
-            const defaults = ['metrics', 'sales', 'activity', 'analytics', 'quick'];
+            const defaults = ['metrics', 'new_users', 'sales', 'activity', 'analytics', 'quick'];
             final savedOrder = prefs?.getStringList('user_hub_dashboard_order') ?? defaults;
             final hidden = prefs?.getStringList('user_hub_dashboard_hidden')?.toSet() ?? <String>{};
             final pinned = prefs?.getStringList('user_hub_dashboard_pinned')?.toSet() ?? <String>{};
@@ -1812,7 +1839,7 @@ class _PotentialUsersPageState extends State<PotentialUsersPage> {
                     const PopupMenuItem(value: 'interested', child: Text('Mark interested')),
                     const PopupMenuItem(value: 'not_interested', child: Text('Not interested')),
                     const PopupMenuItem(value: 'do_not_contact', child: Text('Do not contact')),
-                    const PopupMenuItem(value: 'delete', child: Text('Delete new user'), textStyle: TextStyle(color: Color(0xFFD83D4C))),
+                    const PopupMenuItem(value: 'delete', textStyle: TextStyle(color: Color(0xFFD83D4C)), child: Text('Delete new user')),
                   ],
                 ),
               ]),
