@@ -1654,6 +1654,34 @@ class _PotentialUsersPageState extends State<PotentialUsersPage> {
     }
   }
 
+  Future<void> deleteProspect(Map<String, Object?> row) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Delete new user?'),
+        content: Text('Permanently delete ${row['name']} and all contact history recorded for this profile? This cannot be undone.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: const Color(0xFFD83D4C)),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Delete permanently'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    try {
+      await AppDatabase.instance.deletePotentialUser(row['id'] as int);
+      if (!mounted) return;
+      load();
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('New user and contact history deleted.')));
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not delete this new user: $e')));
+    }
+  }
+
   Future<void> viewProspectHistory(Map<String, Object?> row) async {
     await showDialog<void>(
       context: context,
@@ -1704,6 +1732,7 @@ class _PotentialUsersPageState extends State<PotentialUsersPage> {
       const Text('New User Center', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: Color(0xFF18202B))),
       const SizedBox(height: 3),
       const Text('Track where every new user came from and follow them until their first DP.', style: TextStyle(color: muted, fontSize: 12)),
+      const Text('Recently contacted users automatically appear first.', style: TextStyle(color: Color(0xFF238653), fontSize: 11, fontWeight: FontWeight.w700)),
     ]))),
     Padding(padding: const EdgeInsets.fromLTRB(18, 10, 18, 10), child: Row(children: [
       Expanded(child: TextField(controller: search, decoration: const InputDecoration(hintText: 'Search new users', prefixIcon: Icon(Icons.search)))),
@@ -1774,6 +1803,7 @@ class _PotentialUsersPageState extends State<PotentialUsersPage> {
                     if (v == 'interested') { await AppDatabase.instance.updatePotentialStatus(row['id'] as int, 'Interested'); load(); }
                     if (v == 'not_interested') { await AppDatabase.instance.updatePotentialStatus(row['id'] as int, 'Not Interested'); load(); }
                     if (v == 'do_not_contact') { await AppDatabase.instance.updatePotentialStatus(row['id'] as int, 'Do Not Contact'); load(); }
+                    if (v == 'delete') await deleteProspect(row);
                   },
                   itemBuilder: (_) => [
                     const PopupMenuItem(value: 'edit', child: Text('Edit new user')),
@@ -1782,6 +1812,7 @@ class _PotentialUsersPageState extends State<PotentialUsersPage> {
                     const PopupMenuItem(value: 'interested', child: Text('Mark interested')),
                     const PopupMenuItem(value: 'not_interested', child: Text('Not interested')),
                     const PopupMenuItem(value: 'do_not_contact', child: Text('Do not contact')),
+                    const PopupMenuItem(value: 'delete', child: Text('Delete new user'), textStyle: TextStyle(color: Color(0xFFD83D4C))),
                   ],
                 ),
               ]),
