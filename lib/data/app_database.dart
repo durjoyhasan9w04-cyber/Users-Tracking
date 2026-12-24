@@ -780,7 +780,7 @@ class AppDatabase {
          WHERE c.potential_user_id = p.id) AS latest_contact_at
       FROM potential_users p
       WHERE p.status != 'Registered' AND (? = '' OR p.name LIKE ? OR p.phone LIKE ?)
-      ORDER BY latest_contact_at IS NULL, latest_contact_at DESC, p.created_at DESC
+      ORDER BY CASE WHEN latest_contact_at IS NULL THEN 1 ELSE 0 END ASC, latest_contact_at DESC, p.created_at DESC, p.id DESC
     """, [term, '%$term%', '%$term%']);
   }
 
@@ -814,6 +814,17 @@ class AppDatabase {
   Future<int> deletePotentialContact(int id) async {
     final db = await database;
     return db.delete('potential_contact_history', where: 'id = ?', whereArgs: [id]);
+  }
+
+  Future<int> deletePotentialUser(int id) async {
+    final db = await database;
+    return db.transaction((txn) async {
+      // Remove the dependent contact log first so deletion is reliable even
+      // on databases where foreign-key cascade enforcement was not enabled.
+      await txn.delete('potential_contact_history',
+        where: 'potential_user_id = ?', whereArgs: [id]);
+      return txn.delete('potential_users', where: 'id = ?', whereArgs: [id]);
+    });
   }
 
   Future<int> addPotentialUser({
